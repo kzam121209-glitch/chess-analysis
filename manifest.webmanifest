@@ -1,0 +1,9 @@
+{
+  "name": "Chess Analysis Bench",
+  "short_name": "Chess Bench",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101318",
+  "theme_color": "#101318",
+  "description": "iPhone Stockfish chess analysis"
+}

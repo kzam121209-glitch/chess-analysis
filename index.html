@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101318">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Chess Bench">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>Chess Analysis Bench</title>
+<style>
+:root{color-scheme:dark;--bg:#101318;--panel:#1a2029;--line:#303947;--muted:#9aa7b8;--accent:#91c5ff;--light:#e7d7bd;--dark:#8c7058}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf2f7;font:15px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:calc(14px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 2px 14px}h1{font-size:21px;margin:0}.sub,.muted{color:var(--muted);font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
+.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border-radius:7px;overflow:hidden;touch-action:manipulation}
+.square{appearance:none;border:0;border-radius:0;padding:0;display:grid;place-items:center;position:relative;font-family:"Apple Symbols","Segoe UI Symbol",serif;font-size:clamp(25px,8vw,58px);line-height:1;user-select:none}
+.square.light{background:var(--light);color:#fff;text-shadow:0 1px 2px #222,-1px 0 #222,1px 0 #222}.square.dark{background:var(--dark);color:#151515;text-shadow:0 1px 1px #eee}
+.square.selected{box-shadow:inset 0 0 0 4px #ffd45c}.square.target:after{content:"";width:22%;height:22%;border-radius:50%;background:#1e6b45aa;position:absolute}
+.controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+button,.button{border:1px solid var(--line);background:#283343;color:#f4f7fb;border-radius:9px;padding:10px 11px;font:inherit;cursor:pointer;min-height:40px}
+button.primary{background:#285b86;border-color:#397db3}button:disabled{opacity:.45}
+.field{margin:10px 0}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+input,textarea,select{width:100%;background:#111820;border:1px solid var(--line);border-radius:8px;color:#edf2f7;padding:10px;font:inherit}
+textarea{min-height:66px;resize:vertical}.status{padding:9px 10px;border-radius:8px;background:#111820;color:var(--muted);margin-bottom:10px}
+.score{font-size:30px;font-weight:750;color:var(--accent);margin:4px 0}
+.pv{background:#111820;border:1px solid var(--line);border-radius:8px;padding:10px;min-height:64px;overflow-wrap:anywhere;font-size:13px}
+.moves{font-variant-numeric:tabular-nums}.note{font-size:11px;color:var(--muted);margin-top:10px}
+#engineState{white-space:nowrap;text-align:right}.wide{width:100%}
+@media(max-width:700px){.layout{grid-template-columns:1fr}.panel{padding:10px}.board{max-width:560px;margin:auto}.square{font-size:clamp(29px,10vw,54px)}}
+</style>
+</head>
+<body><main>
+<header><div><h1>Chess Analysis Bench</h1><div class="sub">iPhone Edition · Stockfish 19 Lite</div></div><div id="engineState" class="muted">엔진 준비 중</div></header>
+<div class="layout">
+<section class="panel">
+ <div id="board" class="board" aria-label="체스판"></div>
+ <div class="controls"><button id="flip">보드 뒤집기</button><button id="reset">초기화</button><button id="analyze" class="primary">분석 시작</button></div>
+ <div class="field"><label for="fen">FEN</label><textarea id="fen" autocapitalize="off" spellcheck="false">rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1</textarea></div>
+ <div class="controls"><button id="loadFen">FEN 불러오기</button><button id="copyFen">FEN 복사</button></div>
+ <div class="note">기물을 누르고 이동할 칸을 선택해. 합법적인 수만 둘 수 있어.</div>
+</section>
+<aside class="panel">
+ <div id="position" class="status">백 차례</div>
+ <div class="field"><label for="depth">분석 깊이</label><select id="depth"><option value="8">8 · 빠름</option><option value="12" selected>12 · 기본</option><option value="16">16 · 정밀</option><option value="20">20 · 느림</option></select></div>
+ <div id="analysisState" class="muted">분석 대기 중</div><div id="score" class="score">—</div>
+ <div class="muted">최선의 수</div><div id="best" style="font-size:21px;margin:3px 0 12px">—</div>
+ <div class="muted">주요 수순 (PV)</div><div id="pv" class="pv">분석 결과가 여기에 표시돼.</div>
+ <div class="field"><label for="pgn">PGN 입력</label><textarea id="pgn" autocapitalize="off" placeholder="PGN을 붙여넣어…"></textarea></div>
+ <button id="loadPgn" class="wide">PGN 마지막 포지션 불러오기</button>
+ <div class="note">평가는 백 기준. +는 백 우세, −는 흑 우세. 분석은 iPhone 안에서 실행돼.</div>
+</aside>
+</div></main>
+<script type="module">
+import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
+const $=id=>document.getElementById(id), START="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const glyph={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+let chess=new Chess(),selected=null,flipped=false,engine=null,engineReady=false,latest=null,uciReady=false,activeFen=null;
+function setState(s){$("analysisState").textContent=s}
+function render(){
+ const board=$("board");board.innerHTML="";
+ const files=flipped?"hgfedcba":"abcdefgh",ranks=flipped?[1,2,3,4,5,6,7,8]:[8,7,6,5,4,3,2,1];
+ for(const rank of ranks)for(const file of files){
+  const sq=file+rank,p=chess.get(sq),el=document.createElement("button");
+  el.className="square "+(((file.charCodeAt(0)-97+rank)%2===0)?"dark":"light");
+  if(selected===sq)el.classList.add("selected");
+  if(selected&&chess.moves({square:selected,verbose:true}).some(m=>m.to===sq))el.classList.add("target");
+  el.textContent=p?glyph[p.color==="w"?p.type.toUpperCase():p.type]:"";
+  el.setAttribute("aria-label",sq+(p?" "+p.type:""));el.addEventListener("click",()=>tap(sq));board.appendChild(el);
+ }
+ $("fen").value=chess.fen();
+ $("position").textContent=(chess.turn()==="w"?"백":"흑")+" 차례"+(chess.isCheck()?" · 체크":"")+(chess.isGameOver()?" · 종료":"");
+}
+function clearResult(){latest=null;$("score").textContent="—";$("best").textContent="—";$("pv").textContent="분석 결과가 여기에 표시돼.";setState("분석 대기 중")}
+function tap(sq){
+ if(selected){try{const m=chess.move({from:selected,to:sq,promotion:"q"});if(m){selected=null;render();clearResult();return}}catch{}}
+ const p=chess.get(sq);selected=p&&p.color===chess.turn()?sq:null;render();
+}
+function bootEngine(){
+ try{
+  engine=new Worker("./engine-loader.js");
+  engine.onmessage=e=>{
+   const msg=String(e.data||"");
+   if(msg==="uciok"){engine.postMessage("isready");return}
+   if(msg==="readyok"){engineReady=true;$("engineState").textContent="엔진 준비 완료";$("analyze").disabled=false;return}
+   const info=msg.match(/^info depth (\d+).*?score (cp|mate) (-?\d+).*? pv (.+)$/);
+   if(info){latest={depth:+info[1],type:info[2],score:+info[3],pv:info[4].trim().split(/\s+/)};return}
+   const best=msg.match(/^bestmove (\S+)/);
+   if(best){showResult(best[1]);}
+  };
+  engine.onerror=()=>{$("engineState").textContent="엔진 로드 실패";setState("페이지를 HTTPS 주소로 열고 새로고침해.");};
+  engine.postMessage("uci");
+ }catch(e){$("engineState").textContent="엔진 오류";setState(e.message)}
+}
+function showResult(best){
+ if(!activeFen||activeFen!==chess.fen())return;
+ if(latest){
+  const score=chess.turn()==="w"?latest.score:-latest.score;
+  $("score").textContent=latest.type==="mate"?(score>0?"M":"−M")+Math.abs(score):(score/100>0?"+":"")+(score/100).toFixed(2);
+  $("pv").textContent=latest.pv.join(" ");
+ }
+ $("best").textContent=best==="(none)"?"수 없음":best;
+ setState("분석 완료 · depth "+(latest?.depth||"—"));
+}
+$("analyze").onclick=()=>{
+ if(!engineReady){setState("엔진 로딩 중이야.");return}
+ activeFen=chess.fen();latest=null;$("analyze").disabled=true;setState("분석 중…");$("score").textContent="…";$("best").textContent="…";
+ engine.postMessage("stop");engine.postMessage("position fen "+activeFen);engine.postMessage("go depth "+$("depth").value);
+ setTimeout(()=>{$("analyze").disabled=false},500);
+};
+$("loadFen").onclick=()=>{try{chess=new Chess($("fen").value.trim());selected=null;render();clearResult()}catch(e){alert("FEN 오류: "+e.message)}};
+$("reset").onclick=()=>{chess=new Chess();selected=null;render();clearResult()};
+$("flip").onclick=()=>{flipped=!flipped;render()};
+$("copyFen").onclick=async()=>{try{await navigator.clipboard.writeText(chess.fen());$("copyFen").textContent="복사 완료";setTimeout(()=>$("copyFen").textContent="FEN 복사",1000)}catch{alert("복사할 수 없어. FEN을 직접 선택해 복사해.")}};
+$("loadPgn").onclick=()=>{try{const c=new Chess();c.loadPgn($("pgn").value);chess=c;selected=null;render();clearResult()}catch(e){alert("PGN 오류: "+e.message)}};
+if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+render();$("analyze").disabled=true;bootEngine();
+</script>
+</body></html>
